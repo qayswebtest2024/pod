@@ -1,0 +1,2381 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة طلبات المطعم</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        /* الأساسيات المحسنة */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%);
+            color: #333;
+            direction: rtl;
+            min-height: 100vh;
+            padding: 20px;
+            transition: all 0.3s ease;
+        }
+        
+        /* العنوان المحسن */
+        .header {
+            background: linear-gradient(135deg, #e53935 0%, #b71c1c 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 25px;
+            box-shadow: 0 6px 20px rgba(229, 57, 53, 0.25);
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(45deg, transparent 30%, rgba(255,255,255,0.1) 50%, transparent 70%);
+            animation: shine 3s infinite;
+        }
+        
+        @keyframes shine {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+            position: relative;
+            z-index: 1;
+        }
+        
+        .header-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+            flex-wrap: wrap;
+            gap: 10px;
+            position: relative;
+            z-index: 1;
+        }
+        
+        /* أزرار التبديل بين الأقسام */
+        .section-toggle {
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s;
+            font-weight: bold;
+            backdrop-filter: blur(10px);
+        }
+        
+        .section-toggle:hover {
+            background: rgba(255, 255, 255, 0.25);
+            transform: translateY(-2px);
+        }
+        
+        .section-toggle.active {
+            background: rgba(255, 255, 255, 0.3);
+            border-color: white;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.2);
+        }
+        
+        .toggle-group {
+            display: flex;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 5px;
+            border-radius: 25px;
+        }
+        
+        .mute-btn, .enable-sound-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s;
+        }
+        
+        .mute-btn:hover, .enable-sound-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+        }
+        
+        .enable-sound-btn.active {
+            background: #43a047;
+        }
+        
+        .network-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 14px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .network-status.connected {
+            color: #4caf50;
+        }
+        
+        .network-status.disconnected {
+            color: #ff6b6b;
+        }
+        
+        /* القائمة الجانبية المحسنة */
+        .sidebar {
+            position: fixed;
+            right: 20px;
+            top: 20px;
+            z-index: 1000;
+        }
+        
+        .sidebar-toggle {
+            background: linear-gradient(135deg, #e53935 0%, #b71c1c 100%);
+            color: white;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(229, 57, 53, 0.3);
+            transition: all 0.3s;
+        }
+        
+        .sidebar-toggle:hover {
+            transform: scale(1.1) rotate(15deg);
+        }
+        
+        .sidebar-menu {
+            position: absolute;
+            top: 60px;
+            right: 0;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+            padding: 15px;
+            min-width: 200px;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            transform-origin: top right;
+            animation: menuSlide 0.3s ease-out;
+        }
+        
+        @keyframes menuSlide {
+            from { opacity: 0; transform: scale(0.8) translateY(-10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        
+        .sidebar-menu.show {
+            display: flex;
+        }
+        
+        .sidebar-btn {
+            padding: 12px 15px;
+            border: none;
+            border-radius: 8px;
+            background: #f5f5f5;
+            color: #333;
+            cursor: pointer;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.3s;
+            text-align: right;
+        }
+        
+        .sidebar-btn:hover {
+            background: #e0e0e0;
+            transform: translateX(-5px);
+        }
+        
+        .sidebar-btn.export {
+            background: linear-gradient(135deg, #43a047 0%, #2e7d32 100%);
+            color: white;
+        }
+        
+        .sidebar-btn.delete {
+            background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
+            color: white;
+        }
+        
+        /* الإشعارات المحسنة */
+        .notification {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: linear-gradient(135deg, #43a047 0%, #2e7d32 100%);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 12px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            gap: 12px;
+            animation: slideIn 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            backdrop-filter: blur(10px);
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateY(-100px) scale(0.8); opacity: 0; }
+            to { transform: translateY(0) scale(1); opacity: 1; }
+        }
+        
+        .notification i {
+            font-size: 24px;
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        
+        /* الأقسام الرئيسية المحسنة */
+        .sections-container {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 25px;
+            margin-bottom: 30px;
+            transition: all 0.3s ease;
+        }
+        
+        .section {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            opacity: 1;
+            transform: translateY(0);
+            animation: sectionAppear 0.5s ease-out;
+        }
+        
+        .section.hidden {
+            opacity: 0;
+            transform: translateY(20px);
+            height: 0;
+            padding: 0;
+            margin: 0;
+            overflow: hidden;
+        }
+        
+        @keyframes sectionAppear {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .section:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
+        }
+        
+        .section-title {
+            font-size: 22px;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+            color: #e53935;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .section-title i {
+            background: #e53935;
+            color: white;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        /* كروت الطلبات المحسنة */
+        .orders-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 20px;
+            max-height: 600px;
+            overflow-y: auto;
+            padding: 10px 5px;
+            transition: all 0.3s ease;
+        }
+        
+        @media (max-width: 768px) {
+            .orders-container {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .orders-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        .orders-container::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        
+        .orders-container::-webkit-scrollbar-thumb {
+            background: #e53935;
+            border-radius: 10px;
+        }
+        
+        .order-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            border-right: 5px solid #e53935;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid #eee;
+            position: relative;
+            animation: cardAppear 0.4s ease-out;
+        }
+        
+        @keyframes cardAppear {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        
+        .order-card:hover {
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12);
+            transform: translateY(-5px);
+        }
+        
+        .order-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 12px;
+            border-bottom: 1px dashed #eee;
+        }
+        
+        .order-id {
+            font-weight: bold;
+            color: #e53935;
+            font-size: 18px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .order-type {
+            background: linear-gradient(135deg, #e53935 0%, #b71c1c 100%);
+            color: white;
+            padding: 6px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        
+        .customer-info {
+            margin-bottom: 15px;
+        }
+        
+        .customer-name {
+            font-weight: bold;
+            font-size: 18px;
+            margin-bottom: 5px;
+            color: #333;
+        }
+        
+        .customer-phone {
+            color: #666;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .time-controls {
+            display: flex;
+            gap: 8px;
+            margin: 15px 0;
+            flex-wrap: wrap;
+        }
+        
+        .time-btn {
+            background: #f0f0f0;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+        
+        .time-btn:hover {
+            background: #e0e0e0;
+            transform: translateY(-2px);
+        }
+        
+        .prep-time {
+            background: linear-gradient(135deg, #e53935 0%, #b71c1c 100%);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin: 15px 0;
+            text-align: center;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 15px;
+        }
+        
+        .prep-time.overdue {
+            background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
+            animation: blink 1s infinite;
+        }
+        
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .arrival-time {
+            color: #666;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+        
+        .order-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 12px 15px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex: 1;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            min-width: 120px;
+            font-size: 14px;
+        }
+        
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.15);
+        }
+        
+        .btn:active {
+            transform: translateY(-1px);
+        }
+        
+        .btn-accept {
+            background: linear-gradient(135deg, #43a047 0%, #2e7d32 100%);
+            color: white;
+        }
+        
+        .btn-reject {
+            background: linear-gradient(135deg, #e53935 0%, #b71c1c 100%);
+            color: white;
+        }
+        
+        .btn-view {
+            background: linear-gradient(135deg, #2196f3 0%, #0d47a1 100%);
+            color: white;
+        }
+        
+        .btn-print {
+            background: linear-gradient(135deg, #333 0%, #000 100%);
+            color: white;
+        }
+        
+        .btn-ready {
+            background: linear-gradient(135deg, #43a047 0%, #2e7d32 100%);
+            color: white;
+        }
+        
+        .btn-delete {
+            background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
+            color: white;
+        }
+        
+        .btn-close {
+            background: linear-gradient(135deg, #666 0%, #333 100%);
+            color: white;
+        }
+        
+        /* نافذة تفاصيل الطلب المحسنة */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .order-details-modal {
+            background: white;
+            border-radius: 15px;
+            width: 95%;
+            max-width: 1000px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+            animation: modalAppear 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        @keyframes modalAppear {
+            from { opacity: 0; transform: scale(0.8) translateY(50px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        
+        .modal-header {
+            background: linear-gradient(135deg, #e53935 0%, #b71c1c 100%);
+            color: white;
+            padding: 25px;
+            border-radius: 15px 15px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .modal-title {
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .close-modal {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            transition: all 0.3s;
+        }
+        
+        .close-modal:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: rotate(90deg);
+        }
+        
+        .modal-body {
+            padding: 30px;
+        }
+        
+        /* تصميم جديد لعرض تفاصيل الطلب */
+        .details-container {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+        
+        .customer-details-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%);
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+        }
+        
+        .customer-details-card h3 {
+            color: #e53935;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e53935;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .customer-details-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+        
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        .detail-label {
+            font-weight: bold;
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .detail-value {
+            color: #333;
+            font-size: 16px;
+            font-weight: 600;
+            padding: 8px 12px;
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #e0e0e0;
+        }
+        
+        /* جدول المنتجات المحسن */
+        .items-table-container {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+        }
+        
+        .items-table-container h3 {
+            background: linear-gradient(135deg, #2196f3 0%, #0d47a1 100%);
+            color: white;
+            padding: 20px;
+            margin: 0;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .items-table th {
+            background: #f5f7fa;
+            padding: 15px;
+            text-align: right;
+            font-weight: bold;
+            color: #333;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        
+        .items-table td {
+            padding: 15px;
+            text-align: right;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .items-table tr:hover {
+            background: #f9f9f9;
+        }
+        
+        .item-name-cell {
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .item-note-cell {
+            color: #666;
+            font-style: italic;
+            font-size: 14px;
+        }
+        
+        .item-qty-cell {
+            font-weight: bold;
+            color: #e53935;
+            text-align: center;
+        }
+        
+        /* سجل الطلب المحسن */
+        .history-card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+        }
+        
+        .history-card h3 {
+            color: #666;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            border-right: 4px solid #2196f3;
+        }
+        
+        .history-action {
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .history-meta {
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .modal-footer {
+            padding: 25px;
+            border-top: 1px solid #eee;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            background: #f9f9f9;
+            border-radius: 0 0 15px 15px;
+        }
+        
+        /* تحسينات للطباعة */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            
+            #receipt, #receipt * {
+                visibility: visible;
+            }
+            
+            #receipt {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 80mm !important;
+                height: auto !important;
+                padding: 5mm !important;
+                font-size: 10pt !important;
+                box-sizing: border-box;
+                background: white;
+                color: black;
+                border: none;
+                box-shadow: none;
+                margin: 0;
+                transform: none;
+                font-family: 'Courier New', monospace !important;
+            }
+            
+            .no-print {
+                display: none !important;
+            }
+            
+            .receipt-header {
+                text-align: center;
+                margin-bottom: 8px;
+                border-bottom: 1px dashed #000;
+                padding-bottom: 8px;
+            }
+            
+            .receipt-header h2 {
+                font-size: 14pt;
+                margin: 0;
+                color: black;
+            }
+            
+            .receipt-info {
+                font-size: 9pt;
+                margin: 8px 0;
+            }
+            
+            .receipt-items table {
+                width: 100%;
+                border-collapse: collapse;
+                margin: 10px 0;
+                font-size: 9pt;
+            }
+            
+            .receipt-items th, .receipt-items td {
+                padding: 3px 0;
+                text-align: right;
+                border-bottom: 1px dashed #ccc;
+            }
+            
+            .receipt-total {
+                font-weight: bold;
+                font-size: 11pt;
+                text-align: center;
+                margin-top: 15px;
+                padding-top: 10px;
+                border-top: 2px solid #000;
+            }
+            
+            .receipt-footer {
+                text-align: center;
+                margin-top: 15px;
+                font-size: 8pt;
+                color: #666;
+            }
+        }
+        
+        /* رسالة عدم وجود طلبات */
+        .no-orders {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+            grid-column: 1 / -1;
+        }
+        
+        .no-orders i {
+            font-size: 64px;
+            margin-bottom: 20px;
+            color: #e0e0e0;
+            opacity: 0.5;
+        }
+        
+        .no-orders h3 {
+            font-size: 22px;
+            margin-bottom: 10px;
+            color: #999;
+        }
+        
+        .no-orders p {
+            font-size: 16px;
+            color: #aaa;
+        }
+        
+        /* تحسينات إضافية */
+        .btn-sm {
+            padding: 8px 15px;
+            font-size: 13px;
+            min-width: 100px;
+        }
+        
+        .time-display {
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            color: #333;
+            font-size: 15px;
+        }
+        
+        /* تحسينات للشاشات الصغيرة */
+        @media (max-width: 768px) {
+            .header-controls {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 15px;
+            }
+            
+            .toggle-group {
+                width: 100%;
+                justify-content: center;
+            }
+            
+            .section-toggle {
+                flex: 1;
+                justify-content: center;
+            }
+            
+            .order-buttons {
+                flex-direction: column;
+            }
+            
+            .btn {
+                width: 100%;
+            }
+            
+            .customer-details-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .items-table {
+                display: block;
+                overflow-x: auto;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            body {
+                padding: 10px;
+            }
+            
+            .modal-body {
+                padding: 15px;
+            }
+            
+            .items-table th,
+            .items-table td {
+                padding: 10px 5px;
+                font-size: 14px;
+            }
+        }
+        
+        /* تأثيرات دخول الطلبات الجديدة */
+        @keyframes newOrder {
+            0% { 
+                transform: scale(0.8) translateY(20px); 
+                opacity: 0; 
+                box-shadow: 0 0 0 rgba(229, 57, 53, 0);
+            }
+            50% {
+                box-shadow: 0 0 30px rgba(229, 57, 53, 0.3);
+            }
+            100% { 
+                transform: scale(1) translateY(0); 
+                opacity: 1; 
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            }
+        }
+        
+        .new-order {
+            animation: newOrder 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        /* تحسينات للأداء */
+        .will-change-transform {
+            will-change: transform;
+        }
+        
+        /* تحميل سريع */
+        .loading {
+            opacity: 0.7;
+            pointer-events: none;
+        }
+        
+        /* تحسينات للشبكة */
+        .network-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-left: 5px;
+        }
+        
+        .network-indicator.online {
+            background: #4caf50;
+            box-shadow: 0 0 10px #4caf50;
+        }
+        
+        .network-indicator.offline {
+            background: #ff4444;
+            box-shadow: 0 0 10px #ff4444;
+        }
+        
+        /* تحسينات الواجهة */
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        .shake {
+            animation: shake 0.5s;
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body>
+    <!-- إشعار الطلب الجديد -->
+    <div class="notification" id="notification">
+        <i class="fas fa-bell"></i>
+        <div>
+            <strong>طلب جديد!</strong>
+            <p>تم استلام طلب جديد في النظام</p>
+        </div>
+    </div>
+    
+    <!-- القائمة الجانبية -->
+    <div class="sidebar no-print">
+        <button class="sidebar-toggle" id="sidebarToggle">
+            <i class="fas fa-bars"></i>
+        </button>
+        <div class="sidebar-menu" id="sidebarMenu">
+            <button class="sidebar-btn export" id="exportBtnMenu">
+                <i class="fas fa-file-excel"></i> تصدير إلى Excel
+            </button>
+            <button class="sidebar-btn delete" id="deleteAllBtnMenu">
+                <i class="fas fa-trash-alt"></i> حذف الكل
+            </button>
+        </div>
+    </div>
+    
+    <!-- الرأس المحسن -->
+    <header class="header no-print">
+        <h1><i class="fas fa-utensils"></i> نظام إدارة طلبات المطعم</h1>
+        <p>لوحة التحكم الرئيسية لإدارة الطلبات</p>
+        
+        <div class="header-controls">
+            <div class="toggle-group">
+                <button class="section-toggle active" id="toggleNewOrders">
+                    <i class="fas fa-clock"></i> الطلبات الجديدة
+                </button>
+                <button class="section-toggle" id="toggleAcceptedOrders">
+                    <i class="fas fa-check-circle"></i> الطلبات المقبولة
+                </button>
+            </div>
+            
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <button class="enable-sound-btn" id="enableSoundBtn">
+                    <i class="fas fa-volume-up"></i> تمكين الصوت
+                </button>
+                <button class="mute-btn" id="muteBtn" style="display: none;">
+                    <i class="fas fa-volume-mute"></i> كتم الصوت
+                </button>
+                <div class="network-status" id="networkStatus">
+                    <i class="fas fa-wifi"></i> جاري الاتصال...
+                    <span class="network-indicator"></span>
+                </div>
+            </div>
+        </div>
+    </header>
+    
+    <!-- الأقسام الرئيسية -->
+    <div class="sections-container no-print">
+        <!-- الطلبات الجديدة -->
+        <section class="section" id="newOrdersSection">
+            <h2 class="section-title">
+                <i class="fas fa-clock"></i>
+                الطلبات الجديدة
+                <span class="time-counter" id="newOrdersCount">0</span>
+            </h2>
+            <div class="orders-container" id="newOrders">
+                <div class="no-orders">
+                    <i class="fas fa-inbox"></i>
+                    <h3>لا توجد طلبات جديدة</h3>
+                    <p>في انتظار وصول الطلبات الجديدة...</p>
+                </div>
+            </div>
+        </section>
+        
+        <!-- الطلبات المقبولة -->
+        <section class="section hidden" id="acceptedOrdersSection">
+            <h2 class="section-title">
+                <i class="fas fa-check-circle"></i>
+                الطلبات المقبولة
+                <span class="time-counter" id="acceptedOrdersCount">0</span>
+            </h2>
+            <div class="orders-container" id="acceptedOrders">
+                <div class="no-orders">
+                    <i class="fas fa-clipboard-check"></i>
+                    <h3>لا توجد طلبات مقبولة</h3>
+                    <p>سيظهر هنا الطلبات التي تم قبولها...</p>
+                </div>
+            </div>
+        </section>
+    </div>
+    
+    <!-- نافذة تفاصيل الطلب المحسنة -->
+    <div class="modal-overlay no-print" id="orderDetailsModal">
+        <div class="order-details-modal">
+            <div class="modal-header">
+                <h2 class="modal-title"><i class="fas fa-receipt"></i> تفاصيل الطلب</h2>
+                <button class="close-modal" id="closeModalBtn">&times;</button>
+            </div>
+            
+            <div class="modal-body" id="orderDetailsBody">
+                <!-- سيتم تعبئة تفاصيل الطلب هنا ديناميكياً -->
+            </div>
+            
+            <div class="modal-footer">
+                <button class="btn btn-print" id="printReceiptBtn">
+                    <i class="fas fa-print"></i> طباعة الفاتورة
+                </button>
+                <button class="btn btn-close" id="closeDetailsBtn">
+                    <i class="fas fa-times"></i> إغلاق
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- تذييل الصفحة -->
+    <footer class="footer no-print">
+        <p>© 2024 نظام إدارة طلبات المطعم | تم التطوير بواسطة فريق التطوير</p>
+    </footer>
+    
+    <!-- فاتورة الطباعة (مخفية) -->
+    <div id="receipt" style="display: none; width: 80mm; padding: 10px; background: white; font-family: 'Courier New', monospace;">
+        <div class="receipt-header" style="text-align: center; margin-bottom: 15px;">
+            <h2 style="margin: 0; font-size: 18pt; font-weight: bold;">مطعم ومخبز الطازج</h2>
+            <p style="margin: 5px 0; font-size: 10pt;">عمان - الجبيهة</p>
+            <p style="margin: 5px 0; font-size: 10pt;">هاتف: 0778715612</p>
+        </div>
+        
+        <div class="customer-info" style="text-align: right; margin-bottom: 15px;">
+            <p style="margin: 5px 0; font-size: 11pt;">اسم العميل : <span id="receiptCustomerName" style="font-weight: bold;">فلان فلان</span></p>
+            <p style="margin: 5px 0; font-size: 11pt;">رقم الهاتف : <span id="receiptCustomerPhone" style="font-weight: bold;">0778715612</span></p>
+            <p style="margin: 5px 0; font-size: 11pt;">نوع الطلب : <span id="receiptPickupType" style="font-weight: bold;">استلام</span></p>
+            <p style="margin: 5px 0; font-size: 11pt;">وقت التسليم : <span id="receiptDeliveryTime" style="font-weight: bold;">بعد 20 دقيقة</span></p>
+        </div>
+        
+        <hr style="border: none; border-top: 1px dashed #000; margin: 10px 0;">
+        
+        <div class="receipt-items">
+            <table style="width: 100%; border-collapse: collapse; margin: 10px 0;">
+                <thead>
+                    <tr>
+                        <th style="text-align: right; border-bottom: 2px solid #000; padding: 8px 0; font-size: 11pt;">اسم المنتج</th>
+                        <th style="text-align: center; border-bottom: 2px solid #000; padding: 8px 0; font-size: 11pt;">الكمية</th>
+                    </tr>
+                </thead>
+                <tbody id="receiptItemsBody">
+                    <!-- سيتم إضافة المنتجات هنا -->
+                </tbody>
+            </table>
+        </div>
+        
+        <hr style="border: none; border-top: 1px dashed #000; margin: 10px 0;">
+        
+        <div class="receipt-footer" style="text-align: center; margin-top: 15px;">
+            <p style="margin: 5px 0; font-size: 10pt;">شكراً لاختياركم مطعمنا</p>
+            <p style="margin: 5px 0; font-size: 10pt;">نتمنى لكم وجبة شهية</p>
+            <p style="margin: 5px 0; font-size: 9pt; color: #666;">رقم الطلب: <span id="receiptOrderId">#20454</span></p>
+            <p style="margin: 5px 0; font-size: 9pt; color: #666;">تاريخ الطباعة: <span id="receiptPrintDate"></span></p>
+        </div>
+    </div>
+
+    <script>
+        // تهيئة Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyAOhgRpF5YZ5fochZrmTniCtK4ScUnAsx0",
+            authDomain: "all-in-one-testing.firebaseapp.com",
+            databaseURL: "https://all-in-one-testing-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "all-in-one-testing",
+            storageBucket: "all-in-one-testing.firebasestorage.app",
+            messagingSenderId: "1020817144764",
+            appId: "1:1020817144764:web:79999a783418c2b3e309b9",
+            measurementId: "G-BV2GP93MKN"
+        };
+        
+        // تهيئة Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        
+        // المتغيرات العامة المحسنة
+        let allOrders = [];
+        let currentOrder = null;
+        let soundEnabled = localStorage.getItem('soundEnabled') === 'true' || false;
+        let audioContext = null;
+        let audioBuffer = null;
+        let repeatSoundInterval = null;
+        let pendingOrdersToAlert = new Set();
+        let countdownIntervals = {};
+        let isNewOrdersVisible = true;
+        let debounceTimer;
+        
+        // عناصر DOM
+        const newOrdersContainer = document.getElementById('newOrders');
+        const acceptedOrdersContainer = document.getElementById('acceptedOrders');
+        const newOrdersSection = document.getElementById('newOrdersSection');
+        const acceptedOrdersSection = document.getElementById('acceptedOrdersSection');
+        const orderDetailsModal = document.getElementById('orderDetailsModal');
+        const orderDetailsBody = document.getElementById('orderDetailsBody');
+        const notification = document.getElementById('notification');
+        const enableSoundBtn = document.getElementById('enableSoundBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const closeDetailsBtn = document.getElementById('closeDetailsBtn');
+        const printReceiptBtn = document.getElementById('printReceiptBtn');
+        const newOrdersCount = document.getElementById('newOrdersCount');
+        const acceptedOrdersCount = document.getElementById('acceptedOrdersCount');
+        const networkStatus = document.getElementById('networkStatus');
+        const networkIndicator = networkStatus.querySelector('.network-indicator');
+        const sidebarToggle = document.getElementById('sidebarToggle');
+        const sidebarMenu = document.getElementById('sidebarMenu');
+        const exportBtnMenu = document.getElementById('exportBtnMenu');
+        const deleteAllBtnMenu = document.getElementById('deleteAllBtnMenu');
+        const toggleNewOrders = document.getElementById('toggleNewOrders');
+        const toggleAcceptedOrders = document.getElementById('toggleAcceptedOrders');
+        
+        // تهيئة الصوت المحسنة
+        function initAudio() {
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                loadAudioBuffer();
+            } catch (e) {
+                console.warn('Web Audio API غير متاح:', e);
+            }
+        }
+        
+        async function loadAudioBuffer() {
+            try {
+                const response = await fetch('https://assets.mixkit.co/active_storage/sfx/273/273-preview.mp3');
+                const arrayBuffer = await response.arrayBuffer();
+                audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+            } catch (e) {
+                console.warn('فشل تحميل الصوت، استخدام بديل:', e);
+                // استخدام صوت بديل
+                alertSound.src = 'https://assets.mixkit.co/active_storage/sfx/273/273-preview.mp3';
+            }
+        }
+        
+        // صوت التنبيه
+        const alertSound = new Audio('https://assets.mixkit.co/active_storage/sfx/273/273-preview.mp3');
+        alertSound.preload = "auto";
+        alertSound.volume = 0.7;
+        
+        async function playAlertSound() {
+            if (!soundEnabled) return;
+            
+            try {
+                alertSound.currentTime = 0;
+                await alertSound.play();
+                return true;
+            } catch (err) {
+                console.log('فشل تشغيل الصوت المباشر، جاري تجربة Web Audio API...');
+                
+                if (audioContext && audioBuffer) {
+                    try {
+                        const source = audioContext.createBufferSource();
+                        source.buffer = audioBuffer;
+                        source.connect(audioContext.destination);
+                        source.start(0);
+                        return true;
+                    } catch (e) {
+                        console.warn('فشل Web Audio API:', e);
+                    }
+                }
+                
+                return false;
+            }
+        }
+        
+        // إدارة الصوت المحسنة
+        function updateSoundUI() {
+            if (soundEnabled) {
+                enableSoundBtn.style.display = 'none';
+                muteBtn.style.display = 'flex';
+                enableSoundBtn.classList.remove('active');
+                localStorage.setItem('soundEnabled', 'true');
+            } else {
+                enableSoundBtn.style.display = 'flex';
+                muteBtn.style.display = 'none';
+                localStorage.setItem('soundEnabled', 'false');
+            }
+        }
+        
+        enableSoundBtn.addEventListener('click', () => {
+            soundEnabled = true;
+            updateSoundUI();
+            showMessage('تم تمكين صوت الإشعارات', 'success');
+            playAlertSound();
+        });
+        
+        muteBtn.addEventListener('click', () => {
+            soundEnabled = false;
+            updateSoundUI();
+            showMessage('تم كتم صوت الإشعارات', 'success');
+            
+            if (repeatSoundInterval) {
+                clearInterval(repeatSoundInterval);
+                repeatSoundInterval = null;
+            }
+            pendingOrdersToAlert.clear();
+        });
+        
+        // تبديل الأقسام
+        toggleNewOrders.addEventListener('click', () => {
+            if (!isNewOrdersVisible) {
+                isNewOrdersVisible = true;
+                newOrdersSection.classList.remove('hidden');
+                acceptedOrdersSection.classList.add('hidden');
+                toggleNewOrders.classList.add('active');
+                toggleAcceptedOrders.classList.remove('active');
+            }
+        });
+        
+        toggleAcceptedOrders.addEventListener('click', () => {
+            if (isNewOrdersVisible) {
+                isNewOrdersVisible = false;
+                newOrdersSection.classList.add('hidden');
+                acceptedOrdersSection.classList.remove('hidden');
+                toggleNewOrders.classList.remove('active');
+                toggleAcceptedOrders.classList.add('active');
+            }
+        });
+        
+        // القائمة الجانبية المحسنة
+        sidebarToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sidebarMenu.classList.toggle('show');
+        });
+        
+        document.addEventListener('click', (e) => {
+            if (!sidebarToggle.contains(e.target) && !sidebarMenu.contains(e.target)) {
+                sidebarMenu.classList.remove('show');
+            }
+        });
+        
+        // تحديث حالة الشبكة المحسنة
+        function updateNetworkStatus(connected) {
+            if (connected) {
+                networkStatus.innerHTML = '<i class="fas fa-wifi"></i> متصل';
+                networkStatus.className = 'network-status connected';
+                networkIndicator.className = 'network-indicator online';
+            } else {
+                networkStatus.innerHTML = '<i class="fas fa-wifi-slash"></i> غير متصل';
+                networkStatus.className = 'network-status disconnected';
+                networkIndicator.className = 'network-indicator offline';
+                showMessage('فقدان الاتصال بالإنترنت', 'error');
+            }
+        }
+        
+        // مراقبة حالة الاتصال
+        const connectedRef = database.ref(".info/connected");
+        connectedRef.on("value", (snap) => {
+            updateNetworkStatus(snap.val() === true);
+        });
+        
+        // إظهار الإشعار المحسن
+        async function showNotification(orderKey) {
+            notification.style.display = 'flex';
+            
+            await playAlertSound();
+            
+            setTimeout(() => {
+                notification.style.display = 'none';
+            }, 5000);
+        }
+        
+        // تنسيق التاريخ المحسن
+        function formatDate(timestamp) {
+            if (!timestamp) return 'غير محدد';
+            
+            try {
+                const date = new Date(timestamp);
+                if (isNaN(date.getTime())) {
+                    const parsedTimestamp = parseInt(timestamp);
+                    if (!isNaN(parsedTimestamp)) {
+                        const newDate = new Date(parsedTimestamp);
+                        if (!isNaN(newDate.getTime())) {
+                            return newDate.toLocaleString('ar-EG', {
+                                year: 'numeric',
+                                month: '2-digit',
+                                day: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit'
+                            });
+                        }
+                    }
+                    return 'غير محدد';
+                }
+                
+                return date.toLocaleString('ar-EG', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+            } catch (e) {
+                return 'غير محدد';
+            }
+        }
+        
+        function formatDateForPrint(timestamp) {
+            if (!timestamp) return 'غير محدد';
+            
+            try {
+                const date = new Date(timestamp);
+                if (isNaN(date.getTime())) {
+                    const parsedTimestamp = parseInt(timestamp);
+                    if (!isNaN(parsedTimestamp)) {
+                        const newDate = new Date(parsedTimestamp);
+                        if (!isNaN(newDate.getTime())) {
+                            return newDate.toLocaleString('ar-EG', {
+                                year: 'numeric',
+                                month: '2-digit',
+                                day: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit'
+                            });
+                        }
+                    }
+                    return 'غير محدد';
+                }
+                
+                return date.toLocaleString('ar-EG', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            } catch (e) {
+                return 'غير محدد';
+            }
+        }
+        
+        // حساب الوقت المتبقي المحسن
+        function getTimeRemaining(order) {
+            try {
+                if (!order || !order.prepTime) return order?.prepTime || 15;
+                
+                const acceptedAt = order.acceptedAt ? new Date(order.acceptedAt) : new Date(order.timestamp);
+                
+                if (isNaN(acceptedAt.getTime())) {
+                    return order.prepTime || 15;
+                }
+                
+                const addedMinutes = order.addedMinutes || 0;
+                const totalPrepTime = (parseInt(order.prepTime) || 15) + parseInt(addedMinutes);
+                
+                const now = new Date();
+                const diffMs = now - acceptedAt;
+                const diffMins = Math.floor(diffMs / 60000);
+                const minutesLeft = totalPrepTime - diffMins;
+                
+                return Math.max(0, minutesLeft);
+            } catch (e) {
+                return order?.prepTime || 15;
+            }
+        }
+        
+        // إنشاء كارت طلب جديد محسن
+        function createOrderCard(order, isNew = true) {
+            try {
+                const orderType = order.orderType === 'توصيل' ? 'توصيل' : 'استلام';
+                const prepTime = parseInt(order.prepTime) || 15;
+                const addedMinutes = parseInt(order.addedMinutes) || 0;
+                const totalPrepTime = prepTime + addedMinutes;
+                
+                const card = document.createElement('div');
+                card.className = 'order-card will-change-transform';
+                if (!order.cardRendered) {
+                    card.classList.add('new-order');
+                    order.cardRendered = true;
+                }
+                card.dataset.key = order.key;
+                
+                let statusClass = 'status-pending';
+                let statusText = 'قيد الانتظار';
+                
+                if (order.status === 'accepted') {
+                    statusClass = 'status-accepted';
+                    statusText = 'مقبول';
+                } else if (order.status === 'ready') {
+                    statusClass = 'status-ready';
+                    statusText = 'جاهز';
+                } else if (order.overdue) {
+                    statusClass = 'status-overdue';
+                    statusText = 'متأخر';
+                }
+                
+                const timeRemaining = getTimeRemaining(order);
+                const isOverdue = timeRemaining !== null && timeRemaining <= 0;
+                
+                let prepTimeText = '';
+                let showPrepTime = true;
+                
+                if (order.status === 'ready') {
+                    showPrepTime = false;
+                } else if (typeof timeRemaining === 'number' && !isNaN(timeRemaining)) {
+                    if (timeRemaining <= 0 && order.status === 'accepted') {
+                        prepTimeText = `تأخر: ${Math.abs(timeRemaining)} دقيقة`;
+                    } else {
+                        prepTimeText = `الوقت المتبقي: ${timeRemaining} دقيقة`;
+                    }
+                } else {
+                    prepTimeText = `التحضير: ${totalPrepTime} دقيقة`;
+                }
+                
+                if (addedMinutes > 0 && showPrepTime) {
+                    prepTimeText += ` (+${addedMinutes})`;
+                }
+                
+                card.innerHTML = `
+                    <div class="order-header">
+                        <span class="order-id">#${order.id || order.key.substring(0, 6)}</span>
+                        <div>
+                            <span class="status-badge ${statusClass}">${statusText}</span>
+                            ${orderType === 'توصيل' ? '<span class="order-type">توصيل</span>' : '<span class="order-type">استلام</span>'}
+                        </div>
+                    </div>
+                    
+                    <div class="customer-info">
+                        <div class="customer-name">${order.customerName || 'غير معروف'}</div>
+                        <div class="customer-phone">
+                            <i class="fas fa-phone"></i>
+                            ${order.customerPhone || 'لا يوجد'}
+                        </div>
+                    </div>
+                    
+                    ${order.deliveryArea && orderType === 'توصيل' ? `
+                    <div class="arrival-time">
+                        <i class="fas fa-map-marker-alt"></i>
+                        ${order.deliveryArea}
+                    </div>
+                    ` : ''}
+                    
+                    ${isNew ? `
+                    <div class="time-controls">
+                        <button class="time-btn" onclick="addExtraTime('${order.key}', 5)">+5 دقائق</button>
+                        <button class="time-btn" onclick="addExtraTime('${order.key}', 10)">+10 دقائق</button>
+                        <button class="time-btn" onclick="addExtraTime('${order.key}', 15)">+15 دقائق</button>
+                    </div>
+                    ` : ''}
+                    
+                    ${showPrepTime ? `
+                    <div class="prep-time ${isOverdue ? 'overdue' : ''}">
+                        <i class="fas fa-clock"></i>
+                        ${prepTimeText}
+                    </div>
+                    ` : ''}
+                    
+                    <div class="arrival-time">
+                        <i class="fas fa-calendar-alt"></i>
+                        ${order.acceptedAt ? 'تم القبول: ' + formatDate(order.acceptedAt) : 'الطلب: ' + formatDate(order.timestamp)}
+                    </div>
+                    
+                    <div class="order-buttons">
+                        ${isNew ? `
+                        <button class="btn btn-accept" onclick="acceptOrder('${order.key}')">
+                            <i class="fas fa-check"></i> قبول
+                        </button>
+                        <button class="btn btn-reject" onclick="rejectOrder('${order.key}')">
+                            <i class="fas fa-times"></i> رفض
+                        </button>
+                        ` : `
+                        ${order.status !== 'ready' ? `
+                        <button class="btn btn-ready" onclick="markAsReady('${order.key}')">
+                            <i class="fas fa-check-double"></i> طلب جاهز
+                        </button>
+                        ` : ''}
+                        <button class="btn btn-print" onclick="printOrder('${order.key}')">
+                            <i class="fas fa-print"></i> طباعة
+                        </button>
+                        `}
+                        
+                        <button class="btn btn-view" onclick="viewOrderDetails('${order.key}')">
+                            <i class="fas fa-eye"></i> عرض
+                        </button>
+                        
+                        ${!isNew ? `
+                        <button class="btn btn-delete" onclick="deleteOrder('${order.key}')">
+                            <i class="fas fa-trash"></i> حذف
+                        </button>
+                        ` : ''}
+                    </div>
+                `;
+                
+                return card;
+            } catch (e) {
+                console.error('خطأ في إنشاء كارت الطلب:', e);
+                return null;
+            }
+        }
+        
+        // إضافة وقت إضافي
+        function addExtraTime(orderKey, minutes) {
+            const orderRef = database.ref('orders/' + orderKey);
+            orderRef.transaction(currentOrder => {
+                if (currentOrder) {
+                    currentOrder.addedMinutes = (parseInt(currentOrder.addedMinutes) || 0) + parseInt(minutes);
+                    if (!currentOrder.history) currentOrder.history = [];
+                    currentOrder.history.push({
+                        action: 'add_time',
+                        minutes: minutes,
+                        by: 'manager',
+                        time: Date.now()
+                    });
+                }
+                return currentOrder;
+            }).then(() => {
+                showMessage(`تم إضافة ${minutes} دقيقة للطلب`, 'success');
+            }).catch(error => {
+                showMessage('حدث خطأ أثناء إضافة الوقت: ' + error.message, 'error');
+            });
+        }
+        
+        // بدء العد التنازلي المحسن
+        function startCountdown(orderKey, order) {
+            if (order.status !== 'accepted' || countdownIntervals[orderKey]) return;
+            
+            countdownIntervals[orderKey] = setInterval(() => {
+                const orderIndex = allOrders.findIndex(o => o.key === orderKey);
+                if (orderIndex === -1) {
+                    clearInterval(countdownIntervals[orderKey]);
+                    delete countdownIntervals[orderKey];
+                    return;
+                }
+                
+                const currentOrder = allOrders[orderIndex];
+                const timeRemaining = getTimeRemaining(currentOrder);
+                
+                const card = document.querySelector(`.order-card[data-key="${orderKey}"]`);
+                if (card) {
+                    const prepTimeElement = card.querySelector('.prep-time');
+                    if (prepTimeElement) {
+                        if (timeRemaining <= 0 && !currentOrder.overdue) {
+                            prepTimeElement.classList.add('overdue');
+                            markOverdue(orderKey);
+                        }
+                        
+                        let prepTimeText = '';
+                        if (typeof timeRemaining === 'number' && !isNaN(timeRemaining)) {
+                            if (timeRemaining <= 0) {
+                                prepTimeText = `تأخر: ${Math.abs(timeRemaining)} دقيقة`;
+                            } else {
+                                prepTimeText = `الوقت المتبقي: ${timeRemaining} دقيقة`;
+                            }
+                        } else {
+                            const totalPrepTime = (parseInt(currentOrder.prepTime) || 15) + (parseInt(currentOrder.addedMinutes) || 0);
+                            prepTimeText = `التحضير: ${totalPrepTime} دقيقة`;
+                        }
+                        
+                        if (currentOrder.addedMinutes > 0) {
+                            prepTimeText += ` (+${currentOrder.addedMinutes})`;
+                        }
+                        
+                        prepTimeElement.innerHTML = `<i class="fas fa-clock"></i> ${prepTimeText}`;
+                    }
+                }
+                
+                if (timeRemaining <= 0 && !currentOrder.overdue) {
+                    markOverdue(orderKey);
+                }
+                
+            }, 60000);
+        }
+        
+        function stopCountdown(orderKey) {
+            if (countdownIntervals[orderKey]) {
+                clearInterval(countdownIntervals[orderKey]);
+                delete countdownIntervals[orderKey];
+            }
+        }
+        
+        function markOverdue(orderKey) {
+            database.ref('orders/' + orderKey).update({
+                overdue: true
+            }).then(() => {
+                console.log('تم تعليم الطلب كمتأخر');
+            }).catch(error => {
+                console.error('خطأ في تعليم الطلب كمتأخر:', error);
+            });
+        }
+        
+        // عرض تفاصيل الطلب المحسنة
+        function viewOrderDetails(key) {
+            const order = allOrders.find(o => o.key === key);
+            if (!order) {
+                showMessage('الطلب غير موجود', 'error');
+                return;
+            }
+            
+            currentOrder = order;
+            
+            printReceiptBtn.onclick = () => printReceipt(order);
+            
+            const totalPrepTime = (parseInt(order.prepTime) || 15) + (parseInt(order.addedMinutes) || 0);
+            
+            // بناء جدول المنتجات
+            let itemsTableHTML = '';
+            if (order.items && order.items.length > 0) {
+                itemsTableHTML = order.items.map(item => `
+                    <tr>
+                        <td class="item-name-cell">${item.name || 'منتج غير معروف'}</td>
+                        <td class="item-note-cell">${item.note || '-'}</td>
+                        <td class="item-qty-cell">${item.qty || 1}</td>
+                    </tr>
+                `).join('');
+            } else {
+                itemsTableHTML = '<tr><td colspan="3" style="text-align: center; padding: 30px; color: #666;">لا توجد منتجات</td></tr>';
+            }
+            
+            // بناء سجل التاريخ
+            let historyHTML = '';
+            if (order.history && order.history.length > 0) {
+                historyHTML = order.history.map(entry => `
+                    <div class="history-item">
+                        <div class="history-action">
+                            ${entry.action === 'accept' ? 'قبول الطلب' : 
+                              entry.action === 'ready' ? 'جاهز للتسليم' : 
+                              entry.action === 'add_time' ? `إضافة ${entry.minutes} دقيقة` : 
+                              entry.action === 'delete' ? 'حذف الطلب' : 
+                              entry.action}
+                        </div>
+                        <div class="history-meta">
+                            بواسطة: ${entry.by || 'نظام'} - ${formatDate(entry.time)}
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                historyHTML = '<div style="text-align: center; padding: 20px; color: #666;">لا يوجد سجل</div>';
+            }
+            
+            // بناء واجهة تفاصيل الطلب الجديدة
+            orderDetailsBody.innerHTML = `
+                <div class="details-container">
+                    <div class="customer-details-card">
+                        <h3><i class="fas fa-user"></i> معلومات العميل</h3>
+                        <div class="customer-details-grid">
+                            <div class="detail-item">
+                                <span class="detail-label">اسم العميل:</span>
+                                <span class="detail-value">${order.customerName || 'غير معروف'}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">رقم الهاتف:</span>
+                                <span class="detail-value">${order.customerPhone || 'لا يوجد'}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">نوع الاستلام:</span>
+                                <span class="detail-value">${order.orderType === 'توصيل' ? 'توصيل' : 'استلام'}</span>
+                            </div>
+                            ${order.deliveryArea && order.orderType === 'توصيل' ? `
+                            <div class="detail-item">
+                                <span class="detail-label">المنطقة:</span>
+                                <span class="detail-value">${order.deliveryArea}</span>
+                            </div>
+                            ` : ''}
+                            <div class="detail-item">
+                                <span class="detail-label">طريقة الدفع:</span>
+                                <span class="detail-value">${order.paymentMethod || 'كاش'}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">الإجمالي:</span>
+                                <span class="detail-value">${order.total || 0} دينار</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">رقم الطلب:</span>
+                                <span class="detail-value">#${order.id || order.key.substring(0, 6)}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">تاريخ الطلب:</span>
+                                <span class="detail-value">${formatDate(order.timestamp)}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">وقت التحضير:</span>
+                                <span class="detail-value">${order.prepTime || 15} دقيقة + ${order.addedMinutes || 0} = ${totalPrepTime} دقيقة</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="items-table-container">
+                        <h3><i class="fas fa-shopping-basket"></i> المنتجات (${order.items ? order.items.length : 0})</h3>
+                        <table class="items-table">
+                            <thead>
+                                <tr>
+                                    <th>اسم المنتج</th>
+                                    <th>ملاحظات</th>
+                                    <th>الكمية</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${itemsTableHTML}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="history-card">
+                        <h3><i class="fas fa-history"></i> سجل الطلب</h3>
+                        <div class="history-list">
+                            ${historyHTML}
+                        </div>
+                    </div>
+                    
+                    ${order.notes ? `
+                    <div class="customer-details-card">
+                        <h3><i class="fas fa-sticky-note"></i> ملاحظات العميل</h3>
+                        <p style="padding: 15px; background: #f5f5f5; border-radius: 8px; color: #333;">${order.notes}</p>
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+            
+            orderDetailsModal.style.display = 'flex';
+        }
+        
+        // إغلاق نافذة التفاصيل
+        closeModalBtn.addEventListener('click', () => {
+            orderDetailsModal.style.display = 'none';
+        });
+        
+        closeDetailsBtn.addEventListener('click', () => {
+            orderDetailsModal.style.display = 'none';
+        });
+        
+        orderDetailsModal.addEventListener('click', (e) => {
+            if (e.target === orderDetailsModal) {
+                orderDetailsModal.style.display = 'none';
+            }
+        });
+        
+        // قبول الطلب
+        function acceptOrder(key) {
+            const updates = {
+                status: 'accepted',
+                acceptedAt: Date.now()
+            };
+            
+            database.ref('orders/' + key).once('value').then(snapshot => {
+                const order = snapshot.val();
+                const history = order.history || [];
+                history.push({ action: 'accept', by: 'manager', time: Date.now() });
+                updates.history = history;
+                
+                database.ref('orders/' + key).update(updates)
+                    .then(() => {
+                        showMessage('تم قبول الطلب بنجاح!', 'success');
+                        
+                        const orderIndex = allOrders.findIndex(o => o.key === key);
+                        if (orderIndex !== -1) {
+                            allOrders[orderIndex].status = 'accepted';
+                            allOrders[orderIndex].acceptedAt = Date.now();
+                            startCountdown(key, allOrders[orderIndex]);
+                        }
+                    })
+                    .catch(error => {
+                        showMessage('حدث خطأ أثناء قبول الطلب: ' + error.message, 'error');
+                    });
+            });
+        }
+        
+        // رفض الطلب
+        function rejectOrder(key) {
+            if (confirm('هل أنت متأكد من رفض هذا الطلب؟')) {
+                database.ref('orders/' + key).update({
+                    status: 'cancelled',
+                    cancelledAt: Date.now()
+                })
+                .then(() => {
+                    showMessage('تم رفض الطلب بنجاح!', 'success');
+                    stopCountdown(key);
+                })
+                .catch(error => {
+                    showMessage('حدث خطأ أثناء رفض الطلب: ' + error.message, 'error');
+                });
+            }
+        }
+        
+        // تعليم الطلب كجاهز
+        function markAsReady(key) {
+            database.ref('orders/' + key).update({
+                status: 'ready',
+                readyAt: Date.now()
+            }).then(() => {
+                showMessage('تم تعليم الطلب كجاهز!', 'success');
+                stopCountdown(key);
+            }).catch(error => {
+                showMessage('حدث خطأ أثناء تحديث حالة الطلب: ' + error.message, 'error');
+            });
+        }
+        
+        // حذف الطلب المحسن
+        function deleteOrder(key) {
+            if (confirm('هل أنت متأكد من حذف هذا الطلب؟ سيتم حذفه نهائياً من النظام.')) {
+                // إضافة سجل الحذف أولاً
+                const orderRef = database.ref('orders/' + key);
+                orderRef.once('value').then(snapshot => {
+                    const order = snapshot.val();
+                    const history = order.history || [];
+                    history.push({ 
+                        action: 'delete', 
+                        by: 'manager', 
+                        time: Date.now(),
+                        customerName: order.customerName,
+                        orderId: order.id
+                    });
+                    
+                    // تحديث السجل ثم الحذف
+                    orderRef.update({ 
+                        history: history,
+                        deleted: true,
+                        deletedAt: Date.now()
+                    }).then(() => {
+                        // حذف الطلب بعد تحديث السجل
+                        orderRef.remove()
+                            .then(() => {
+                                showMessage('تم حذف الطلب بنجاح!', 'success');
+                                stopCountdown(key);
+                            })
+                            .catch(error => {
+                                showMessage('حدث خطأ أثناء حذف الطلب: ' + error.message, 'error');
+                            });
+                    });
+                });
+            }
+        }
+        
+        // حذف جميع الطلبات المحسن
+        function deleteAllOrders() {
+            const password = prompt('أدخل كلمة المرور لحذف جميع الطلبات:');
+            if (password !== '121212') {
+                alert('كلمة المرور غير صحيحة');
+                return;
+            }
+            
+            if (!confirm('تحذير: هل أنت متأكد من حذف جميع الطلبات؟ هذه العملية لا يمكن التراجع عنها.')) {
+                return;
+            }
+            
+            const loading = showMessage('جاري حذف جميع الطلبات...', 'info');
+            
+            database.ref('orders').once('value').then(snapshot => {
+                const updates = {};
+                const auditLog = {
+                    action: 'delete_all',
+                    by: 'manager',
+                    time: Date.now(),
+                    count: snapshot.numChildren()
+                };
+                
+                snapshot.forEach(child => {
+                    updates['orders/' + child.key] = null;
+                });
+                
+                updates['auditLog/' + Date.now()] = auditLog;
+                
+                database.ref().update(updates).then(() => {
+                    showMessage(`تم حذف ${snapshot.numChildren()} طلب بنجاح`, 'success');
+                    
+                    Object.keys(countdownIntervals).forEach(key => {
+                        stopCountdown(key);
+                    });
+                    
+                    allOrders = [];
+                    updateCounters();
+                }).catch(error => {
+                    showMessage('حدث خطأ أثناء حذف الطلبات: ' + error.message, 'error');
+                });
+            });
+        }
+        
+        deleteAllBtnMenu.addEventListener('click', deleteAllOrders);
+        
+        // طباعة الفاتورة المحسنة
+        function printReceipt(order) {
+            try {
+                document.getElementById('receiptOrderId').textContent = `#${order.id || order.key.substring(0, 6)}`;
+                document.getElementById('receiptCustomerName').textContent = order.customerName || 'غير معروف';
+                document.getElementById('receiptCustomerPhone').textContent = order.customerPhone || 'لا يوجد';
+                document.getElementById('receiptPickupType').textContent = order.orderType === 'توصيل' ? 'توصيل' : 'استلام';
+                
+                const totalPrepTime = (parseInt(order.prepTime) || 15) + (parseInt(order.addedMinutes) || 0);
+                document.getElementById('receiptDeliveryTime').textContent = `بعد ${totalPrepTime} دقيقة`;
+                document.getElementById('receiptPrintDate').textContent = formatDateForPrint(Date.now());
+                
+                const receiptItemsBody = document.getElementById('receiptItemsBody');
+                receiptItemsBody.innerHTML = '';
+                
+                if (order.items && order.items.length > 0) {
+                    order.items.forEach(item => {
+                        const qty = parseInt(item.qty) || 1;
+                        const row = document.createElement('tr');
+                        row.innerHTML = `
+                            <td style="text-align: right; padding: 5px 0; font-size: 11pt;">${item.name || 'منتج غير معروف'}</td>
+                            <td style="text-align: center; padding: 5px 0; font-size: 11pt;">${qty}</td>
+                        `;
+                        receiptItemsBody.appendChild(row);
+                    });
+                }
+                
+                const receipt = document.getElementById('receipt');
+                receipt.style.display = 'block';
+                
+                // استخدام طريقة موثوقة للطباعة
+                const printContent = receipt.innerHTML;
+                const originalContent = document.body.innerHTML;
+                
+                document.body.innerHTML = printContent;
+                window.print();
+                document.body.innerHTML = originalContent;
+                
+                // إعادة تحميل العناصر بعد الطباعة
+                window.location.reload();
+                
+            } catch (error) {
+                console.error('خطأ في طباعة الفاتورة:', error);
+                showMessage('حدث خطأ أثناء طباعة الفاتورة: ' + error.message, 'error');
+            }
+        }
+        
+        function printOrder(key) {
+            const order = allOrders.find(o => o.key === key);
+            if (order) {
+                printReceipt(order);
+            }
+        }
+        
+        // تصدير إلى Excel
+        function exportToExcel() {
+            try {
+                const today = new Date();
+                const lastWeek = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+                const startTS = lastWeek.getTime();
+                const endTS = today.getTime() + 24 * 60 * 60 * 1000 - 1;
+                
+                const q = database.ref('orders').orderByChild('timestamp').startAt(startTS).endAt(endTS);
+                q.once('value').then(snapshot => {
+                    const data = [];
+                    snapshot.forEach(child => {
+                        const order = child.val();
+                        if (!order.deleted && order.status !== 'cancelled') {
+                            let totalItems = 0;
+                            let totalQty = 0;
+                            if (order.items && order.items.length > 0) {
+                                order.items.forEach(item => {
+                                    totalItems++;
+                                    totalQty += parseInt(item.qty) || 1;
+                                });
+                            }
+                            
+                            data.push({
+                                'رقم الطلب': order.id || child.key.substring(0, 6),
+                                'اسم العميل': order.customerName || '',
+                                'الهاتف': order.customerPhone || '',
+                                'نوع الاستلام': order.orderType === 'توصيل' ? 'توصيل' : 'استلام',
+                                'المنطقة': order.deliveryArea || '',
+                                'طريقة الدفع': order.paymentMethod || '',
+                                'الإجمالي': order.total || 0,
+                                'عدد الأصناف': totalItems,
+                                'إجمالي القطع': totalQty,
+                                'الحالة': order.status === 'pending' ? 'قيد الانتظار' : 
+                                          order.status === 'accepted' ? 'مقبول' : 
+                                          order.status === 'ready' ? 'جاهز' : 
+                                          order.status || 'غير معروف',
+                                'وقت التحضير': (parseInt(order.prepTime) || 15) + (parseInt(order.addedMinutes) || 0) + ' دقيقة',
+                                'تاريخ الطلب': formatDateForPrint(order.timestamp),
+                                'تاريخ القبول': order.acceptedAt ? formatDateForPrint(order.acceptedAt) : '',
+                                'تاريخ الجاهزية': order.readyAt ? formatDateForPrint(order.readyAt) : '',
+                                'المنتجات': order.items ? order.items.map(item => 
+                                    `${item.name} (${item.qty})${item.note ? ` - ${item.note}` : ''}`
+                                ).join('; ') : '',
+                                'ملاحظات العميل': order.notes || ''
+                            });
+                        }
+                    });
+                    
+                    if (data.length === 0) {
+                        showMessage('لا توجد طلبات للتصدير في النطاق المحدد!', 'error');
+                        return;
+                    }
+                    
+                    const ws = XLSX.utils.json_to_sheet(data);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "الطلبات");
+                    const dateStr = today.toISOString().split('T')[0];
+                    XLSX.writeFile(wb, `طلبات_${dateStr}.xlsx`);
+                    
+                    showMessage(`تم تصدير ${data.length} طلب بنجاح!`, 'success');
+                });
+            } catch (error) {
+                showMessage('حدث خطأ أثناء التصدير: ' + error.message, 'error');
+            }
+        }
+        
+        exportBtnMenu.addEventListener('click', exportToExcel);
+        
+        // عرض رسالة محسنة
+        function showMessage(text, type) {
+            const messageDiv = document.createElement('div');
+            messageDiv.style.position = 'fixed';
+            messageDiv.style.top = '20px';
+            messageDiv.style.left = '50%';
+            messageDiv.style.transform = 'translateX(-50%)';
+            messageDiv.style.padding = '15px 25px';
+            messageDiv.style.borderRadius = '10px';
+            messageDiv.style.color = 'white';
+            messageDiv.style.fontWeight = 'bold';
+            messageDiv.style.zIndex = '3000';
+            messageDiv.style.boxShadow = '0 6px 20px rgba(0,0,0,0.2)';
+            messageDiv.style.backdropFilter = 'blur(10px)';
+            messageDiv.style.minWidth = '300px';
+            messageDiv.style.textAlign = 'center';
+            messageDiv.style.animation = 'slideIn 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55)';
+            
+            if (type === 'success') {
+                messageDiv.style.background = 'linear-gradient(135deg, #43a047 0%, #2e7d32 100%)';
+            } else if (type === 'error') {
+                messageDiv.style.background = 'linear-gradient(135deg, #e53935 0%, #b71c1c 100%)';
+            } else if (type === 'info') {
+                messageDiv.style.background = 'linear-gradient(135deg, #2196f3 0%, #0d47a1 100%)';
+            }
+            
+            messageDiv.innerHTML = `
+                <i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}" 
+                   style="margin-left: 10px;"></i>
+                ${text}
+            `;
+            
+            document.body.appendChild(messageDiv);
+            
+            setTimeout(() => {
+                messageDiv.style.opacity = '0';
+                messageDiv.style.transform = 'translateX(-50%) translateY(-20px)';
+                messageDiv.style.transition = 'all 0.5s';
+                setTimeout(() => {
+                    if (messageDiv.parentNode) {
+                        document.body.removeChild(messageDiv);
+                    }
+                }, 500);
+            }, 3000);
+            
+            return messageDiv;
+        }
+        
+        // تحديث العدادات
+        function updateCounters() {
+            const newOrders = allOrders.filter(o => 
+                (!o.status || o.status === 'pending') && 
+                !o.deleted && 
+                o.status !== 'cancelled'
+            );
+            const acceptedOrders = allOrders.filter(o => 
+                o.status && 
+                ['accepted', 'ready'].includes(o.status) &&
+                !o.deleted && 
+                o.status !== 'cancelled'
+            );
+            
+            newOrdersCount.textContent = newOrders.length;
+            acceptedOrdersCount.textContent = acceptedOrders.length;
+        }
+        
+        // إدارة كروت الطلبات المحسنة
+        const orderCards = new Map();
+        
+        function addOrderToUI(order, isNewOrder = false) {
+            const isNew = !order.status || order.status === 'pending';
+            const card = createOrderCard(order, isNew);
+            
+            if (!card) return;
+            
+            if (isNew) {
+                const container = newOrdersContainer;
+                const noOrdersMsg = container.querySelector('.no-orders');
+                if (noOrdersMsg) {
+                    container.innerHTML = '';
+                }
+                container.prepend(card);
+                
+                if (isNewOrder) {
+                    showNotification(order.key);
+                }
+            } else if (['accepted', 'ready'].includes(order.status)) {
+                const container = acceptedOrdersContainer;
+                const noOrdersMsg = container.querySelector('.no-orders');
+                if (noOrdersMsg) {
+                    container.innerHTML = '';
+                }
+                container.prepend(card);
+                
+                if (order.status === 'accepted') {
+                    startCountdown(order.key, order);
+                }
+            }
+            
+            orderCards.set(order.key, { card, isNew });
+            updateCounters();
+        }
+        
+        function updateOrderInUI(order) {
+            const existing = orderCards.get(order.key);
+            if (!existing) {
+                addOrderToUI(order);
+                return;
+            }
+            
+            const newIsNew = !order.status || order.status === 'pending';
+            
+            if (existing.isNew !== newIsNew) {
+                removeOrderFromUI(order.key);
+                addOrderToUI(order);
+            } else {
+                const container = existing.isNew ? newOrdersContainer : acceptedOrdersContainer;
+                const newCard = createOrderCard(order, newIsNew);
+                
+                if (!newCard) return;
+                
+                const oldCard = existing.card;
+                if (oldCard && oldCard.parentNode === container) {
+                    container.replaceChild(newCard, oldCard);
+                }
+                
+                orderCards.set(order.key, { card: newCard, isNew: newIsNew });
+                
+                if (order.status === 'accepted' && !existing.isNew) {
+                    startCountdown(order.key, order);
+                }
+            }
+        }
+        
+        function removeOrderFromUI(orderKey) {
+            const existing = orderCards.get(orderKey);
+            if (existing) {
+                const container = existing.isNew ? newOrdersContainer : acceptedOrdersContainer;
+                
+                if (existing.card && existing.card.parentNode === container) {
+                    container.removeChild(existing.card);
+                }
+                
+                orderCards.delete(orderKey);
+                updateCounters();
+                stopCountdown(orderKey);
+                
+                if (container.children.length === 0) {
+                    container.innerHTML = `
+                        <div class="no-orders">
+                            <i class="fas ${existing.isNew ? 'fa-inbox' : 'fa-clipboard-check'}"></i>
+                            <h3>لا توجد ${existing.isNew ? 'طلبات جديدة' : 'طلبات مقبولة'}</h3>
+                            <p>${existing.isNew ? 'في انتظار وصول الطلبات الجديدة...' : 'سيظهر هنا الطلبات التي تم قبولها...'}</p>
+                        </div>
+                    `;
+                }
+            }
+        }
+        
+        // الاستماع للتغييرات في قاعدة البيانات المحسن
+        function listenForOrders() {
+            const ordersRef = database.ref('orders');
+            
+            ordersRef.on('child_added', (snapshot) => {
+                const order = snapshot.val();
+                if (!order || order.deleted) return;
+                
+                order.key = snapshot.key;
+                order.prepTime = parseInt(order.prepTime) || 15;
+                
+                allOrders.push(order);
+                addOrderToUI(order, true);
+            }, (error) => {
+                console.error('خطأ في child_added:', error);
+            });
+            
+            ordersRef.on('child_changed', (snapshot) => {
+                const order = snapshot.val();
+                if (!order) return;
+                
+                order.key = snapshot.key;
+                order.prepTime = parseInt(order.prepTime) || 15;
+                
+                const index = allOrders.findIndex(o => o.key === order.key);
+                if (index !== -1) {
+                    allOrders[index] = order;
+                }
+                
+                updateOrderInUI(order);
+            }, (error) => {
+                console.error('خطأ في child_changed:', error);
+            });
+            
+            ordersRef.on('child_removed', (snapshot) => {
+                const orderKey = snapshot.key;
+                allOrders = allOrders.filter(o => o.key !== orderKey);
+                removeOrderFromUI(orderKey);
+            }, (error) => {
+                console.error('خطأ في child_removed:', error);
+            });
+        }
+        
+        // بدء التطبيق المحسن
+        document.addEventListener('DOMContentLoaded', () => {
+            initAudio();
+            updateSoundUI();
+            listenForOrders();
+            
+            setInterval(updateCounters, 60000);
+            
+            setInterval(() => {
+                allOrders.forEach(order => {
+                    if (order.status === 'accepted' && countdownIntervals[order.key]) {
+                        const timeRemaining = getTimeRemaining(order);
+                        const card = document.querySelector(`.order-card[data-key="${order.key}"]`);
+                        if (card) {
+                            const prepTimeElement = card.querySelector('.prep-time');
+                            if (prepTimeElement) {
+                                let prepTimeText = '';
+                                if (typeof timeRemaining === 'number' && !isNaN(timeRemaining)) {
+                                    if (timeRemaining <= 0) {
+                                        prepTimeText = `تأخر: ${Math.abs(timeRemaining)} دقيقة`;
+                                        if (!order.overdue) {
+                                            prepTimeElement.classList.add('overdue');
+                                        }
+                                    } else {
+                                        prepTimeText = `الوقت المتبقي: ${timeRemaining} دقيقة`;
+                                    }
+                                } else {
+                                    const totalPrepTime = (parseInt(order.prepTime) || 15) + (parseInt(order.addedMinutes) || 0);
+                                    prepTimeText = `التحضير: ${totalPrepTime} دقيقة`;
+                                }
+                                
+                                if (order.addedMinutes > 0) {
+                                    prepTimeText += ` (+${order.addedMinutes})`;
+                                }
+                                
+                                prepTimeElement.innerHTML = `<i class="fas fa-clock"></i> ${prepTimeText}`;
+                            }
+                        }
+                    }
+                });
+            }, 30000);
+            
+            // تحسين الأداء
+            window.addEventListener('beforeunload', () => {
+                Object.keys(countdownIntervals).forEach(key => {
+                    stopCountdown(key);
+                });
+            });
+        });
+        
+        // إضافة وظائف للاستدعاء العالمي
+        window.addExtraTime = addExtraTime;
+        window.acceptOrder = acceptOrder;
+        window.rejectOrder = rejectOrder;
+        window.markAsReady = markAsReady;
+        window.printOrder = printOrder;
+        window.viewOrderDetails = viewOrderDetails;
+        window.deleteOrder = deleteOrder;
+    </script>
+</body>
+</html>
